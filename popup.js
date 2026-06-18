@@ -5,22 +5,36 @@
  * displays status, and provides quick links to the dashboard.
  */
 
-const DEFAULT_HTTP_PORT = 1617;
-const DEFAULT_WS_PORT   = 1616;
-const CHECK_TIMEOUT_MS  = 2500;
+const DEFAULT_HTTP_PORT   = 1617;
+const DEFAULT_WS_PORT     = 1616;
+const CHECK_TIMEOUT_MS    = 2500;
+const SPECTRUM_POLL_MS    = 800;   // poll /api/spectrum at ~1.25 Hz
 
 // DOM refs
-const dot          = document.getElementById('dot');
-const statusLabel  = document.getElementById('statusLabel');
-const statusMeta   = document.getElementById('statusMeta');
-const openBtn      = document.getElementById('openBtn');
-const openWsBtn    = document.getElementById('openWsBtn');
-const wsPortLabel  = document.getElementById('wsPortLabel');
-const refreshBtn   = document.getElementById('refreshBtn');
-const portInput    = document.getElementById('portInput');
-const saveBtn      = document.getElementById('saveBtn');
+const dot            = document.getElementById('dot');
+const statusLabel    = document.getElementById('statusLabel');
+const statusMeta     = document.getElementById('statusMeta');
+const openBtn        = document.getElementById('openBtn');
+const openWsBtn      = document.getElementById('openWsBtn');
+const wsPortLabel    = document.getElementById('wsPortLabel');
+const refreshBtn     = document.getElementById('refreshBtn');
+const portInput      = document.getElementById('portInput');
+const saveBtn        = document.getElementById('saveBtn');
+const spectrumPanel  = document.getElementById('spectrumPanel');
 
-let currentPort = DEFAULT_HTTP_PORT;
+const BAND_FILLS = {
+  Delta: document.getElementById('specDelta'),
+  Theta: document.getElementById('specTheta'),
+  Alpha: document.getElementById('specAlpha'),
+  Beta:  document.getElementById('specBeta'),
+  Gamma: document.getElementById('specGamma'),
+};
+
+let currentPort    = DEFAULT_HTTP_PORT;
+let spectrumTimer  = null;
+
+// Per-band rolling max for normalisation (avoids importing numpy in JS)
+const _bandMax = { Delta: 1e-9, Theta: 1e-9, Alpha: 1e-9, Beta: 1e-9, Gamma: 1e-9 };
 
 // ── Status helpers ──────────────────────────────────────────────────────────
 
@@ -40,6 +54,7 @@ function setRunning(version, branch) {
   if (branch && branch !== 'main' && branch !== 'HEAD') parts.push(`(${branch})`);
   statusMeta.textContent = `localhost:${currentPort}  ·  ${parts.join(' ')}`;
   openBtn.disabled = false;
+  startSpectrumPolling();
 }
 
 function setOffline() {
@@ -48,6 +63,56 @@ function setOffline() {
   statusLabel.textContent = 'Offline';
   statusMeta.textContent = `Nothing found at localhost:${currentPort}`;
   openBtn.disabled = false;  // still allow clicking to open (will show browser error)
+  stopSpectrumPolling();
+}
+
+// ── Spectrum polling ─────────────────────────────────────────────────────
+
+async function fetchSpectrum() {
+  const url = `http://localhost:${currentPort}/api/spectrum`;
+  try {
+    const res = await fetch(url, { cache: 'no-store' });
+    if (!res.ok) return;
+    const data = await res.json();
+    if (data.warming_up || !data.bands) return;
+    updateSpectrumBars(data.bands);
+  } catch {
+    // server gone — stop polling silently
+    stopSpectrumPolling();
+  }
+}
+
+function updateSpectrumBars(bands) {
+  // Average per-channel values → one scalar per band, then normalise via rolling max
+  const avgs = {};
+  for (const [band, vals] of Object.entries(bands)) {
+    avgs[band] = vals.reduce((s, v) => s + v, 0) / (vals.length || 1);
+  }
+  // Update rolling max
+  for (const band of Object.keys(_bandMax)) {
+    if (avgs[band] > _bandMax[band]) _bandMax[band] = avgs[band];
+  }
+  // Write bar widths
+  for (const [band, fill] of Object.entries(BAND_FILLS)) {
+    if (!fill) continue;
+    const pct = _bandMax[band] > 0 ? Math.min((avgs[band] / _bandMax[band]) * 100, 100) : 0;
+    fill.style.width = `${pct.toFixed(1)}%`;
+  }
+  spectrumPanel.classList.add('visible');
+}
+
+function startSpectrumPolling() {
+  stopSpectrumPolling();
+  fetchSpectrum();  // immediate first fetch
+  spectrumTimer = setInterval(fetchSpectrum, SPECTRUM_POLL_MS);
+}
+
+function stopSpectrumPolling() {
+  if (spectrumTimer !== null) {
+    clearInterval(spectrumTimer);
+    spectrumTimer = null;
+  }
+  spectrumPanel.classList.remove('visible');
 }
 
 // ── Server check ────────────────────────────────────────────────────────────
@@ -126,6 +191,7 @@ saveBtn.addEventListener('click', async () => {
   await chrome.storage.sync.set({ port: val });
   saveBtn.textContent = 'Saved ✓';
   setTimeout(() => { saveBtn.textContent = 'Save'; }, 1500);
+  stopSpectrumPolling();
   await refresh();
 });
 

@@ -186,6 +186,52 @@
       white-space: nowrap;
     }
     .settings-save:hover { color: var(--text); border-color: var(--accent); }
+
+    /* ── Spectrum strip ── */
+    .spectrum {
+      border-top: 1px solid var(--border);
+      padding: 8px 16px 10px;
+      display: none;          /* shown by JS once data arrives */
+    }
+    .spectrum.visible { display: block; }
+    .spectrum-title {
+      color: var(--dim);
+      font-size: 10px;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      margin-bottom: 6px;
+    }
+    .spectrum-bars {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .spec-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .spec-label {
+      width: 34px;
+      font-size: 10px;
+      color: var(--dim);
+      font-family: monospace;
+      flex-shrink: 0;
+    }
+    .spec-track {
+      flex: 1;
+      height: 5px;
+      background: var(--surface);
+      border-radius: 3px;
+      overflow: hidden;
+    }
+    .spec-fill {
+      height: 100%;
+      border-radius: 3px;
+      width: 0%;
+      transition: width 0.8s ease;
+      background: var(--accent);
+    }
   </style>
 </head>
 <body>
@@ -232,6 +278,18 @@
       </svg>
       WS: localhost:<span id="wsPortLabel">1616</span>
     </button>
+  </div>
+
+  <!-- Spectrum strip (shown when server is running) -->
+  <div class="spectrum" id="spectrumPanel">
+    <div class="spectrum-title">Band Powers (avg)</div>
+    <div class="spectrum-bars">
+      <div class="spec-row"><span class="spec-label">δ Delta</span><div class="spec-track"><div class="spec-fill" id="specDelta"></div></div></div>
+      <div class="spec-row"><span class="spec-label">θ Theta</span><div class="spec-track"><div class="spec-fill" id="specTheta"></div></div></div>
+      <div class="spec-row"><span class="spec-label">α Alpha</span><div class="spec-track"><div class="spec-fill" id="specAlpha"></div></div></div>
+      <div class="spec-row"><span class="spec-label">β Beta </span><div class="spec-track"><div class="spec-fill" id="specBeta"></div></div></div>
+      <div class="spec-row"><span class="spec-label">γ Gamma</span><div class="spec-track"><div class="spec-fill" id="specGamma"></div></div></div>
+    </div>
   </div>
 
   <!-- Settings -->
