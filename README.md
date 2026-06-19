@@ -27,27 +27,18 @@ Confidence reflects baseline coverage and live signal stability (coefficient of 
 
 ## Install
 
-Clone the repo so you can update it later with `git pull`:
-
-```bash
-git clone https://github.com/pieeg-club/PiEEG-chrome.git
-cd PiEEG-chrome
-```
-
-Then load it in Chrome:
-
-1. Generate icons (one-time):
+1. Download or clone this repository:
    ```bash
-   node create-icons.js
+   git clone https://github.com/pieeg-club/PiEEG-chrome.git
    ```
 
 2. Open Chrome and go to `chrome://extensions`
 
 3. Enable **Developer mode** (top-right toggle)
 
-4. Click **Load unpacked** and select the `PiEEG-chrome/` folder
+4. Click **Load unpacked** and select the `PiEEG-chrome` folder
 
-5. The PiEEG icon will appear in the toolbar (pin it from the puzzle-piece menu)
+5. The PiEEG icon will appear in the toolbar (pin it from the puzzle-piece menu if needed)
 
 ## Updating
 
