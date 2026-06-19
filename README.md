@@ -2,8 +2,9 @@
 
 # PiEEG Chrome Extension
 
-**Real-time brain state feedback overlaid on any webpage**
 
+**Real-time brain state feedback overlaid on any webpage**
+<img width="1497" height="1051" alt="image" src="https://github.com/user-attachments/assets/3135cfe5-6ad0-4397-b076-ffc0c82c7a8f" />
 [![License: CC BY-NC 4.0](https://img.shields.io/badge/License-CC%20BY--NC%204.0-lightgrey.svg)](http://creativecommons.org/licenses/by-nc/4.0/)
 [![Chrome](https://img.shields.io/badge/Chrome-Manifest%20V3-4285F4?logo=googlechrome&logoColor=white)](manifest.json)
 [![Platform](https://img.shields.io/badge/platform-PiEEG-c51a4a)](https://pieeg.com)
