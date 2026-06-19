@@ -50,6 +50,11 @@ PiEEG Hardware → PiEEG-server → Chrome Extension (this repo)
 This extension transforms any webpage into a **brain-aware interface**:
 
 - 🧠 **Brain Insights Overlay** — Draggable HUD showing real-time cognitive state (engagement, workload, fatigue, calm) with metrics
+- 🤖 **Neural Feedback Assistant** — AI-powered chat copilot that understands your live brain signals (requires [PiEEG-agent](https://github.com/pieeg-club/PiEEG-agent))
+  - Natural language conversations about your brain state ("am I focused?", "how's my signal quality?")
+  - Live brain state visualization (Focus, Calm, Engagement, Workload bars)
+  - Pattern training guidance and signal analysis
+  - Draggable glass morphism UI panel
 - 📊 **Live Signal Quality** — Confidence badges, trend indicators, and animated waveforms driven by your brain data
 - 🎯 **Context-Aware** — Works on YouTube, docs, games, code editors — see your mental state while doing *anything*
 - 📖 **Scientifically Honest** — All indices are ratio-based (β/(α+θ), θ/α, etc.), normalized to *your* session baseline, with full citations
@@ -69,6 +74,14 @@ The actual EEG streaming and signal processing happens in [PiEEG-server](https:/
 - **Configurable port** — change the HTTP port in the settings row (persisted via `chrome.storage.sync`)
 - **Brain Insights overlay** — an on-page glass HUD that turns live band power into honest, real-time cognitive-state estimates (cognitive load, engagement, fatigue, calm), a plain-language read-out, a signal-quality + confidence badge, and an animated data-driven waveform. Toggle it from the popup; drag it anywhere; expand **Method & raw signals** for the raw bands, index values, and caveats
   - **Enhanced with [PiEEG-agent](https://github.com/pieeg-club/PiEEG-agent)**: Add natural language chat ("am I focused?"), train custom mental state patterns, analyze connectivity, and get AI-powered neuroscience insights
+- **Neural Feedback Assistant** — AI-powered chat copilot overlay (requires [PiEEG-agent](https://github.com/pieeg-club/PiEEG-agent) running on port 8000)
+  - **Natural language interface** — Ask questions about your brain state in plain English
+  - **Live brain state bars** — Real-time visualization of Focus, Calm, Engagement, and Workload levels
+  - **Pattern training guidance** — Interactive training for custom mental state detectors
+  - **Signal quality insights** — Understand which channels are noisy or disconnected
+  - **Connectivity analysis** — Explore cross-channel coupling patterns
+  - **Draggable & minimizable** — Glass morphism UI panel that stays out of your way
+  - **WebSocket streaming** — Live updates via `ws://localhost:8000/ws/chat` and `ws://localhost:8000/ws/live`
 - **Update checker** — compares the running version against GitHub `main`; shows a toolbar badge + in-popup banner with a one-click reload when an update is available
 
 ### How Brain Insights stays honest
@@ -112,10 +125,14 @@ pieeg-server          # starts server at http://localhost:1617
 
 ### 3. (Optional) Install PiEEG Agent for AI Insights
 
+The Neural Feedback Assistant requires [PiEEG-agent](https://github.com/pieeg-club/PiEEG-agent) to be running:
+
 ```bash
 curl -sSL https://raw.githubusercontent.com/pieeg-club/PiEEG-agent/main/install.sh | bash
 pieeg-agent web       # starts AI copilot at http://localhost:8000
 ```
+
+Once running, click **"Show Neural Assistant"** in the extension popup to open the chat interface on any webpage.
 
 **Done!** Click the extension icon to check server status and access the dashboard.
 
@@ -163,6 +180,7 @@ for you — no need to visit `chrome://extensions`).
 
 ## Default ports
 
+| PiEEG-agent (optional) | `8000` |
 | Service | Port |
 |---------|------|
 | HTTP dashboard | `1617` |
@@ -177,6 +195,7 @@ PiEEG-chrome/
 ├── manifest.json       # Manifest V3
 ├── popup.html          # Extension popup UI
 ├── popup.js            # Status check + button logic
+├── chat-assistant.js   # Neural Feedback Assistant overlay (AI copilot)
 ├── overlay.js          # Brain Insights on-page HUD (cognitive-state estimates)
 ├── background.js       # Service worker: update badge checker + spectrum proxy
 ├── update.js           # Shared update-check helpers
