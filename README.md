@@ -49,7 +49,7 @@ PiEEG Hardware → PiEEG-server → Chrome Extension (this repo)
 
 This extension transforms any webpage into a **brain-aware interface**:
 
-- 🧠 **Brain Insights Overlay** — Draggable HUD showing real-time cognitive state (engagement, workload, fatigue, calm) with peer-reviewed metrics
+- 🧠 **Brain Insights Overlay** — Draggable HUD showing real-time cognitive state (engagement, workload, fatigue, calm) with metrics
 - 📊 **Live Signal Quality** — Confidence badges, trend indicators, and animated waveforms driven by your brain data
 - 🎯 **Context-Aware** — Works on YouTube, docs, games, code editors — see your mental state while doing *anything*
 - 📖 **Scientifically Honest** — All indices are ratio-based (β/(α+θ), θ/α, etc.), normalized to *your* session baseline, with full citations
@@ -80,7 +80,7 @@ The overlay never claims absolute or clinical readings. It derives four ratio-ba
 | Engagement | β / (α + θ) | Pope, Bogart & Bartolome (1995) |
 | Workload | θ / α | Gevins et al. (1997); Holm (2009) |
 | Fatigue | (θ + α) / β | Eoh, Chung & Kim (2005); Jap (2009) |
-| Calm | α / total power | alpha relative power (Pfurtscheller) |
+| Calm | α / total power | alpha relative power (Pfurtscheller & Lopes da Silva, 1999) |
 
 Confidence reflects baseline coverage and live signal stability (coefficient of variation of total power); trends compare a fast vs slow EMA with a deadband to avoid jitter. All formulas and caveats are shown in the overlay's expandable details panel.
 

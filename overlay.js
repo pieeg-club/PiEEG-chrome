@@ -9,7 +9,7 @@
  *   Engagement = β / (α + θ)        Pope, Bogart & Bartolome (1995)
  *   Workload   = θ / α              Gevins et al. (1997); Holm (2009)
  *   Fatigue    = (θ + α) / β        Eoh, Chung & Kim (2005); Jap (2009)
- *   Calm       = α / total          alpha relative power (Pfurtscheller)
+ *   Calm       = α / total          alpha relative power (Pfurtscheller & Lopes da Silva, 1999)
  *
  * Honesty contract: every level is normalised against an *adaptive within-
  * session baseline* (EWMA z-score → logistic). These are RELATIVE, descriptive
@@ -252,7 +252,8 @@
               <b>How to read this.</b> Levels are relative to your current session
               baseline (adaptive z-scores), not absolute or clinical values.
               Engagement = β/(α+θ) · Workload = θ/α · Fatigue = (θ+α)/β ·
-              Calm = α / total. Refs: Pope 1995, Gevins 1997, Eoh 2005.
+              Calm = α / total. Refs: Pope 1995; Gevins 1997 & Holm 2009;
+              Eoh 2005 & Jap 2009; Pfurtscheller & Lopes da Silva 1999.
             </div>
           </div>
         </div>
