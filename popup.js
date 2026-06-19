@@ -5,6 +5,14 @@
  * displays status, and provides quick links to the dashboard.
  */
 
+import {
+  REPO_URL,
+  fetchLatestVersion,
+  currentVersion,
+  isNewer,
+  isGitCheckout,
+} from './update.js';
+
 const DEFAULT_HTTP_PORT   = 1617;
 const DEFAULT_WS_PORT     = 1616;
 const CHECK_TIMEOUT_MS    = 2500;
@@ -21,6 +29,13 @@ const refreshBtn     = document.getElementById('refreshBtn');
 const portInput      = document.getElementById('portInput');
 const saveBtn        = document.getElementById('saveBtn');
 const spectrumPanel  = document.getElementById('spectrumPanel');
+
+// Update banner refs
+const updatePanel     = document.getElementById('updatePanel');
+const updateVer       = document.getElementById('updateVer');
+const updateHint      = document.getElementById('updateHint');
+const updateCopyBtn   = document.getElementById('updateCopyBtn');
+const updateReloadBtn = document.getElementById('updateReloadBtn');
 
 const BAND_FILLS = {
   Delta: document.getElementById('specDelta'),
@@ -146,6 +161,62 @@ async function refresh() {
   }
 }
 
+// ── Extension self-update check ───────────────────────────────────────────
+
+async function showUpdateBanner(latest) {
+  updateVer.textContent = `v${currentVersion()} → v${latest}`;
+
+  const isGit = await isGitCheckout();
+  if (isGit) {
+    updateHint.innerHTML =
+      'Run <code>git pull</code> in the extension folder, then click ' +
+      '<b>Reload</b> to apply.';
+  } else {
+    updateHint.innerHTML =
+      'Pull the latest from <a href="#" id="repoLink">GitHub</a> (or ' +
+      '<code>git pull</code>), then click <b>Reload</b> to apply.';
+  }
+
+  updatePanel.classList.add('visible');
+
+  const repoLink = document.getElementById('repoLink');
+  if (repoLink) {
+    repoLink.addEventListener('click', (e) => {
+      e.preventDefault();
+      chrome.tabs.create({ url: REPO_URL });
+      window.close();
+    });
+  }
+}
+
+async function checkForUpdate() {
+  // Show cached result immediately for a snappy popup.
+  try {
+    const cached = await chrome.storage.local.get(['latestVersion', 'updateAvailable']);
+    if (cached.updateAvailable && cached.latestVersion) {
+      await showUpdateBanner(cached.latestVersion);
+    }
+  } catch { /* ignore */ }
+
+  // Then refresh against GitHub in the background.
+  try {
+    const latest = await fetchLatestVersion();
+    const available = isNewer(latest, currentVersion());
+    await chrome.storage.local.set({
+      latestVersion: latest,
+      updateAvailable: available,
+      lastChecked: Date.now(),
+    });
+    chrome.action.setBadgeText({ text: available ? '\u2022' : '' });
+    if (available) {
+      chrome.action.setBadgeBackgroundColor({ color: '#3fb950' });
+      await showUpdateBanner(latest);
+    } else {
+      updatePanel.classList.remove('visible');
+    }
+  } catch { /* offline — keep cached banner state */ }
+}
+
 // ── Init ────────────────────────────────────────────────────────────────────
 
 async function init() {
@@ -154,6 +225,7 @@ async function init() {
   portInput.value = currentPort;
   wsPortLabel.textContent = String(currentPort - 1);  // WS = HTTP port - 1
   await refresh();
+  checkForUpdate();
 }
 
 // ── Event listeners ─────────────────────────────────────────────────────────
@@ -197,6 +269,18 @@ saveBtn.addEventListener('click', async () => {
 
 portInput.addEventListener('keydown', (e) => {
   if (e.key === 'Enter') saveBtn.click();
+});
+
+updateCopyBtn.addEventListener('click', () => {
+  navigator.clipboard.writeText('git pull').then(() => {
+    const orig = updateCopyBtn.textContent;
+    updateCopyBtn.textContent = 'Copied!';
+    setTimeout(() => { updateCopyBtn.textContent = orig; }, 1500);
+  }).catch(() => {});
+});
+
+updateReloadBtn.addEventListener('click', () => {
+  chrome.runtime.reload();
 });
 
 // ── Start ────────────────────────────────────────────────────────────────────
