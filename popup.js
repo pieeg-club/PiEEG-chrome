@@ -30,7 +30,6 @@ const portInput      = document.getElementById('portInput');
 const saveBtn        = document.getElementById('saveBtn');
 const spectrumPanel  = document.getElementById('spectrumPanel');
 const overlayRow     = document.getElementById('overlayRow');
-const overlayToggle  = document.getElementById('overlayToggle');
 
 // Update banner refs
 const updatePanel     = document.getElementById('updatePanel');
@@ -49,7 +48,6 @@ const BAND_FILLS = {
 
 let currentPort    = DEFAULT_HTTP_PORT;
 let spectrumTimer  = null;
-let overlayActive  = false;
 
 // Per-band rolling max for normalisation (avoids importing numpy in JS)
 const _bandMax = { Delta: 1e-9, Theta: 1e-9, Alpha: 1e-9, Beta: 1e-9, Gamma: 1e-9 };
@@ -133,46 +131,54 @@ function stopSpectrumPolling() {
   spectrumPanel.classList.remove('visible');
 }
 
-// ── Overlay toggle ───────────────────────────────────────────────────────
+// ── Overlay injection ─────────────────────────────────────────────────────
+// Simple action: inject overlay on the active tab when clicked.
+// The overlay has its own close button, so no toggle state is needed.
 
-function setOverlayUI(on) {
-  overlayActive = on;
-  overlayToggle.classList.toggle('on', on);
-  overlayRow.classList.toggle('active', on);
-}
+const overlayLabel = overlayRow.querySelector('.overlay-label-group span');
+const originalLabel = overlayLabel.textContent;
 
-async function injectOverlay() {
-  const tabs = await chrome.tabs.query({});
-  for (const tab of tabs) {
-    if (!tab.id || !tab.url) continue;
-    if (tab.url.startsWith('chrome://') || tab.url.startsWith('chrome-extension://') ||
-        tab.url.startsWith('about:') || tab.url.startsWith('edge://')) continue;
-    try {
-      await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['overlay.js'] });
-    } catch { /* skip protected tabs */ }
+async function injectOverlayOnActiveTab() {
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (!tab || !tab.id || !tab.url) {
+    showFeedback('No active tab', 'warn');
+    return;
+  }
+
+  // Block restricted URLs
+  if (tab.url.startsWith('chrome://') || tab.url.startsWith('chrome-extension://') ||
+      tab.url.startsWith('about:') || tab.url.startsWith('edge://')) {
+    showFeedback('Cannot inject here', 'warn');
+    return;
+  }
+
+  try {
+    // Inject the overlay script
+    await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      files: ['overlay.js']
+    });
+    
+    // Send port config in case it's already injected (idempotent guard in overlay.js will prevent double-mount)
+    await chrome.storage.local.set({ overlayPort: currentPort });
+    
+    showFeedback('Overlay shown ✓', 'success');
+  } catch (err) {
+    // Likely a permissions issue or the page is still loading
+    showFeedback('Failed to inject', 'warn');
   }
 }
 
-async function removeOverlay() {
-  const tabs = await chrome.tabs.query({});
-  for (const tab of tabs) {
-    if (!tab.id) continue;
-    try {
-      await chrome.tabs.sendMessage(tab.id, { type: 'PIEEG_OVERLAY_REMOVE' });
-    } catch { /* no listener on this tab */ }
-  }
+function showFeedback(text, type) {
+  overlayLabel.textContent = text;
+  overlayRow.style.borderColor = type === 'success' ? 'var(--green)' : 'var(--yellow)';
+  setTimeout(() => {
+    overlayLabel.textContent = originalLabel;
+    overlayRow.style.borderColor = '';
+  }, 1500);
 }
 
-overlayRow.addEventListener('click', async () => {
-  const next = !overlayActive;
-  setOverlayUI(next);
-  await chrome.storage.local.set({ overlayEnabled: next, overlayPort: currentPort });
-  if (next) {
-    await injectOverlay();
-  } else {
-    await removeOverlay();
-  }
-});
+overlayRow.addEventListener('click', injectOverlayOnActiveTab);
 
 // ── Server check ────────────────────────────────────────────────────────────
 
@@ -268,10 +274,6 @@ async function init() {
   currentPort = Number(stored.port) || DEFAULT_HTTP_PORT;
   portInput.value = currentPort;
   wsPortLabel.textContent = String(currentPort - 1);  // WS = HTTP port - 1
-
-  // Restore overlay toggle state
-  const local = await chrome.storage.local.get(['overlayEnabled']);
-  setOverlayUI(!!local.overlayEnabled);
 
   await refresh();
   checkForUpdate();
