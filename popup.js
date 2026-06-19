@@ -29,6 +29,8 @@ const refreshBtn     = document.getElementById('refreshBtn');
 const portInput      = document.getElementById('portInput');
 const saveBtn        = document.getElementById('saveBtn');
 const spectrumPanel  = document.getElementById('spectrumPanel');
+const overlayRow     = document.getElementById('overlayRow');
+const overlayToggle  = document.getElementById('overlayToggle');
 
 // Update banner refs
 const updatePanel     = document.getElementById('updatePanel');
@@ -47,6 +49,7 @@ const BAND_FILLS = {
 
 let currentPort    = DEFAULT_HTTP_PORT;
 let spectrumTimer  = null;
+let overlayActive  = false;
 
 // Per-band rolling max for normalisation (avoids importing numpy in JS)
 const _bandMax = { Delta: 1e-9, Theta: 1e-9, Alpha: 1e-9, Beta: 1e-9, Gamma: 1e-9 };
@@ -129,6 +132,47 @@ function stopSpectrumPolling() {
   }
   spectrumPanel.classList.remove('visible');
 }
+
+// ── Overlay toggle ───────────────────────────────────────────────────────
+
+function setOverlayUI(on) {
+  overlayActive = on;
+  overlayToggle.classList.toggle('on', on);
+  overlayRow.classList.toggle('active', on);
+}
+
+async function injectOverlay() {
+  const tabs = await chrome.tabs.query({});
+  for (const tab of tabs) {
+    if (!tab.id || !tab.url) continue;
+    if (tab.url.startsWith('chrome://') || tab.url.startsWith('chrome-extension://') ||
+        tab.url.startsWith('about:') || tab.url.startsWith('edge://')) continue;
+    try {
+      await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['overlay.js'] });
+    } catch { /* skip protected tabs */ }
+  }
+}
+
+async function removeOverlay() {
+  const tabs = await chrome.tabs.query({});
+  for (const tab of tabs) {
+    if (!tab.id) continue;
+    try {
+      await chrome.tabs.sendMessage(tab.id, { type: 'PIEEG_OVERLAY_REMOVE' });
+    } catch { /* no listener on this tab */ }
+  }
+}
+
+overlayRow.addEventListener('click', async () => {
+  const next = !overlayActive;
+  setOverlayUI(next);
+  await chrome.storage.local.set({ overlayEnabled: next, overlayPort: currentPort });
+  if (next) {
+    await injectOverlay();
+  } else {
+    await removeOverlay();
+  }
+});
 
 // ── Server check ────────────────────────────────────────────────────────────
 
@@ -224,6 +268,11 @@ async function init() {
   currentPort = Number(stored.port) || DEFAULT_HTTP_PORT;
   portInput.value = currentPort;
   wsPortLabel.textContent = String(currentPort - 1);  // WS = HTTP port - 1
+
+  // Restore overlay toggle state
+  const local = await chrome.storage.local.get(['overlayEnabled']);
+  setOverlayUI(!!local.overlayEnabled);
+
   await refresh();
   checkForUpdate();
 }
@@ -261,6 +310,7 @@ saveBtn.addEventListener('click', async () => {
   currentPort = val;
   wsPortLabel.textContent = String(val - 1);
   await chrome.storage.sync.set({ port: val });
+  await chrome.storage.local.set({ overlayPort: val });
   saveBtn.textContent = 'Saved ✓';
   setTimeout(() => { saveBtn.textContent = 'Save'; }, 1500);
   stopSpectrumPolling();

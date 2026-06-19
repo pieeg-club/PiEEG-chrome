@@ -65,3 +65,16 @@ function setBadge(on) {
   chrome.action.setBadgeText({ text: on ? '\u2022' : '' });
   if (on) chrome.action.setBadgeBackgroundColor({ color: '#3fb950' });
 }
+
+// ── Spectrum proxy ─────────────────────────────────────────────────────────
+// Content scripts on HTTPS pages can't fetch http://localhost directly
+// (mixed-content block). Route through the SW which has no such restriction.
+chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+  if (!msg || msg.type !== 'PIEEG_FETCH_SPECTRUM') return false;
+  const port = msg.port || 1617;
+  fetch(`http://localhost:${port}/api/spectrum`, { cache: 'no-store' })
+    .then(r => r.ok ? r.json() : null)
+    .then(data => sendResponse({ ok: true, data }))
+    .catch(() => sendResponse({ ok: false }));
+  return true; // keep channel open for async response
+});
