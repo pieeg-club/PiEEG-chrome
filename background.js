@@ -78,3 +78,64 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     .catch(() => sendResponse({ ok: false }));
   return true; // keep channel open for async response
 });
+
+// ── Chat WebSocket relay ────────────────────────────────────────────────────
+// Same mixed-content problem as the spectrum proxy: a content script on an
+// HTTPS page can't open an insecure ws:// socket to the local PiEEG-agent.
+// The service worker has no such restriction, so the Neural Feedback Assistant
+// connects a long-lived port here and we relay frames to/from the agent.
+chrome.runtime.onConnect.addListener((port) => {
+  if (port.name !== 'pieeg-chat') return;
+
+  let ws = null;
+
+  const post = (message) => {
+    try {
+      port.postMessage(message);
+    } catch {
+      /* port already disconnected */
+    }
+  };
+
+  port.onMessage.addListener((msg) => {
+    if (!msg) return;
+
+    if (msg.type === 'connect') {
+      if (ws) return;
+      try {
+        ws = new WebSocket(msg.url);
+      } catch {
+        post({ type: 'close' });
+        return;
+      }
+      ws.onopen = () => post({ type: 'open' });
+      ws.onmessage = (e) => post({ type: 'message', data: e.data });
+      ws.onerror = () => post({ type: 'error' });
+      ws.onclose = () => {
+        ws = null;
+        post({ type: 'close' });
+      };
+      return;
+    }
+
+    if (msg.type === 'send' && ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(msg.data);
+      return;
+    }
+
+    if (msg.type === 'close' && ws) {
+      ws.close();
+      ws = null;
+      return;
+    }
+
+    // 'ping' is a no-op: receiving it already reset the SW idle timer.
+  });
+
+  port.onDisconnect.addListener(() => {
+    if (ws) {
+      ws.close();
+      ws = null;
+    }
+  });
+});

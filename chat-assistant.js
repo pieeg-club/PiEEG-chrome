@@ -17,16 +17,21 @@
 
   const CHAT_ASSISTANT_ID = '__pieeg_chat_assistant';
   const AGENT_PORT = 8000;
-  const AGENT_WS_URL = `ws://localhost:${AGENT_PORT}/ws/chat`;
+  // Use the loopback IPv4 literal rather than "localhost": the PiEEG-agent
+  // server binds to 127.0.0.1, while "localhost" on Windows resolves to IPv6
+  // (::1) first, so a ws://localhost connection can fail or stall.
+  const AGENT_HOST = `127.0.0.1:${AGENT_PORT}`;
+  const AGENT_WS_URL = `ws://${AGENT_HOST}/ws/chat`;
   const RECONNECT_DELAY_MS = 3000;
 
   // Idempotent — never double-mount
   if (document.getElementById(CHAT_ASSISTANT_ID)) return;
 
   // ── State ─────────────────────────────────────────────────────────────────
-  let ws = null;
+  let chatPort = null;      // long-lived port to the background SW relay
+  let directWs = null;      // fallback when the extension runtime is absent
   let reconnectTimer = null;
-  let conversationId = null;
+  let keepAliveTimer = null;
   let messages = [];
   let isBusy = false;
   let isConnected = false;
@@ -544,52 +549,130 @@
   const minimizeBtn = shadow.querySelector('.minimize-btn');
   const banner = shadow.querySelector('.connection-banner');
 
-  // ── WebSocket connection ──────────────────────────────────────────────────
+  // ── Socket connection ─────────────────────────────────────────────────────
+  // A content script on an HTTPS page can't open an insecure ws:// socket
+  // (mixed-content block), so route through the background service worker,
+  // which has no such restriction — the same trick the spectrum proxy uses.
+  // Fall back to a direct WebSocket when the extension runtime is unavailable
+  // (e.g. the script running on the agent's own http://localhost page).
   function connect() {
-    if (ws) return;
-
+    if (chatPort || directWs) return;
     updateConnectionStatus('connecting');
-    
+
+    const canProxy =
+      typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.connect;
+
+    if (canProxy) {
+      try {
+        chatPort = chrome.runtime.connect({ name: 'pieeg-chat' });
+        chatPort.onMessage.addListener(onPortMessage);
+        chatPort.onDisconnect.addListener(onPortDisconnect);
+        chatPort.postMessage({ type: 'connect', url: AGENT_WS_URL });
+        startKeepAlive();
+        return;
+      } catch (err) {
+        console.error('[PiEEG Chat] SW relay unavailable, using direct WS:', err);
+        chatPort = null;
+      }
+    }
+
+    connectDirect();
+  }
+
+  function connectDirect() {
     try {
-      ws = new WebSocket(AGENT_WS_URL);
-      
-      ws.onopen = () => {
-        console.log('[PiEEG Chat] Connected to agent');
-        isConnected = true;
-        updateConnectionStatus('connected');
-        clearBanner();
-        
-        // Request conversation history
-        if (conversationId) {
-          ws.send(JSON.stringify({ type: 'load', conversation_id: conversationId }));
-        }
-      };
-
-      ws.onmessage = (event) => {
-        try {
-          const data = JSON.parse(event.data);
-          handleMessage(data);
-        } catch (err) {
-          console.error('[PiEEG Chat] Failed to parse message:', err);
-        }
-      };
-
-      ws.onerror = (err) => {
-        console.error('[PiEEG Chat] WebSocket error:', err);
-      };
-
-      ws.onclose = () => {
-        console.log('[PiEEG Chat] Disconnected from agent');
-        ws = null;
-        isConnected = false;
-        updateConnectionStatus('disconnected');
-        showBanner('Disconnected from PiEEG-agent. Reconnecting...', 'error');
-        scheduleReconnect();
+      directWs = new WebSocket(AGENT_WS_URL);
+      directWs.onopen = onSocketOpen;
+      directWs.onmessage = (event) => onSocketData(event.data);
+      directWs.onerror = (err) => console.error('[PiEEG Chat] WebSocket error:', err);
+      directWs.onclose = () => {
+        directWs = null;
+        onSocketClose();
       };
     } catch (err) {
       console.error('[PiEEG Chat] Failed to connect:', err);
       showBanner('Failed to connect. Make sure PiEEG-agent is running on port 8000.', 'warning');
       scheduleReconnect();
+    }
+  }
+
+  function onPortMessage(msg) {
+    if (!msg) return;
+    if (msg.type === 'open') return onSocketOpen();
+    if (msg.type === 'message') return onSocketData(msg.data);
+    if (msg.type === 'error') {
+      console.error('[PiEEG Chat] WebSocket error (relay)');
+      return;
+    }
+    if (msg.type === 'close') return onSocketClose();
+  }
+
+  function onPortDisconnect() {
+    chatPort = null;
+    onSocketClose();
+  }
+
+  function onSocketOpen() {
+    console.log('[PiEEG Chat] Connected to agent');
+    isConnected = true;
+    updateConnectionStatus('connected');
+    clearBanner();
+  }
+
+  function onSocketData(raw) {
+    try {
+      handleMessage(JSON.parse(raw));
+    } catch (err) {
+      console.error('[PiEEG Chat] Failed to parse message:', err);
+    }
+  }
+
+  function onSocketClose() {
+    console.log('[PiEEG Chat] Disconnected from agent');
+    isConnected = false;
+    // Drop any half-streamed assistant bubble so it doesn't dangle.
+    if (isBusy) {
+      isBusy = false;
+      if (streamingMessageEl) {
+        streamingMessageEl.remove();
+        streamingMessageEl = null;
+      }
+      streamingText = '';
+    }
+    updateConnectionStatus('disconnected');
+    showBanner('Disconnected from PiEEG-agent. Reconnecting...', 'error');
+    scheduleReconnect();
+  }
+
+  // Send a framed object over whichever transport is live.
+  function sendSocket(obj) {
+    const data = JSON.stringify(obj);
+    if (chatPort) {
+      chatPort.postMessage({ type: 'send', data });
+    } else if (directWs && directWs.readyState === WebSocket.OPEN) {
+      directWs.send(data);
+    }
+  }
+
+  // A periodic port message keeps the MV3 service worker from idling out and
+  // tearing down the relayed socket mid-session.
+  function startKeepAlive() {
+    stopKeepAlive();
+    keepAliveTimer = setInterval(() => {
+      if (chatPort) {
+        try {
+          chatPort.postMessage({ type: 'ping' });
+        } catch (err) {
+          /* port already gone */
+        }
+      }
+    }, 20000);
+  }
+
+  function stopKeepAlive() {
+    if (keepAliveTimer) {
+      clearInterval(keepAliveTimer);
+      keepAliveTimer = null;
     }
   }
 
@@ -606,10 +689,21 @@
       clearTimeout(reconnectTimer);
       reconnectTimer = null;
     }
-    if (ws) {
-      ws.close();
-      ws = null;
+    stopKeepAlive();
+    if (chatPort) {
+      try {
+        chatPort.postMessage({ type: 'close' });
+        chatPort.disconnect();
+      } catch (err) {
+        /* port already gone */
+      }
+      chatPort = null;
     }
+    if (directWs) {
+      directWs.close();
+      directWs = null;
+    }
+    isConnected = false;
   }
 
   function updateConnectionStatus(status) {
@@ -636,44 +730,39 @@
   }
 
   // ── Message handling ──────────────────────────────────────────────────────
+  // Protocol mirrors PiEEG-agent's /ws/chat endpoint, which streams copilot
+  // events: token (text delta), tool_start, tool_result, model_switch, done
+  // (full text + usage) and error (detail).
   function handleMessage(data) {
-    if (data.type === 'conversation_started') {
-      conversationId = data.conversation_id;
-      return;
-    }
+    switch (data.type) {
+      case 'token':
+        onToken(data.text || '');
+        return;
 
-    if (data.type === 'message') {
-      const msg = {
-        role: data.role,
-        content: data.content || '',
-        parts: data.parts || [],
-      };
-      messages.push(msg);
-      appendMessage(msg);
-      return;
-    }
+      case 'tool_start':
+        showToolStatus(data.name);
+        return;
 
-    if (data.type === 'stream_start') {
-      isBusy = true;
-      appendTypingIndicator();
-      return;
-    }
+      case 'tool_result':
+        // Tool finished; keep the typing indicator until tokens arrive.
+        return;
 
-    if (data.type === 'content_delta') {
-      updateStreamingMessage(data.text);
-      return;
-    }
+      case 'model_switch':
+        // The copilot escalated to a stronger model — no UI change needed.
+        return;
 
-    if (data.type === 'stream_end') {
-      isBusy = false;
-      removeTypingIndicator();
-      return;
-    }
+      case 'done':
+        onDone(data.text || '');
+        return;
 
-    if (data.type === 'history') {
-      messages = data.messages || [];
-      renderMessages();
-      return;
+      case 'error':
+        onError(data.detail || 'Something went wrong.');
+        return;
+
+      case 'reset':
+        messages = [];
+        renderMessages();
+        return;
     }
   }
 
@@ -727,6 +816,7 @@
   }
 
   let streamingMessageEl = null;
+  let streamingText = '';
 
   function appendTypingIndicator() {
     const messageEl = document.createElement('div');
@@ -744,6 +834,47 @@
     messagesContainer.appendChild(messageEl);
     streamingMessageEl = messageEl;
     scrollToBottom();
+  }
+
+  // The agent streams a tool_start event while it queries your brain signals.
+  // Surface it as a transient hint inside the pending assistant bubble.
+  function showToolStatus(name) {
+    if (!streamingMessageEl || streamingText) return;
+    const contentEl = streamingMessageEl.querySelector('.message-content');
+    if (contentEl) {
+      const label = name ? `Reading ${name}…` : 'Reading brain signals…';
+      contentEl.innerHTML = `<div class="message-text" style="opacity:0.6;font-style:italic;">${label}</div>`;
+    }
+    scrollToBottom();
+  }
+
+  function onToken(delta) {
+    if (!streamingMessageEl) appendTypingIndicator();
+    streamingText += delta;
+    updateStreamingMessage(streamingText);
+  }
+
+  function onDone(finalText) {
+    const text = finalText || streamingText;
+    if (text) {
+      updateStreamingMessage(text);
+      messages.push({ role: 'assistant', content: text });
+    } else if (streamingMessageEl) {
+      streamingMessageEl.remove();
+    }
+    streamingMessageEl = null;
+    streamingText = '';
+    isBusy = false;
+  }
+
+  function onError(detail) {
+    if (streamingMessageEl) streamingMessageEl.remove();
+    streamingMessageEl = null;
+    streamingText = '';
+    isBusy = false;
+    const msg = { role: 'assistant', content: `⚠️ ${detail}` };
+    messages.push(msg);
+    appendMessage(msg);
   }
 
   function updateStreamingMessage(text) {
@@ -767,11 +898,6 @@
     scrollToBottom();
   }
 
-  function removeTypingIndicator() {
-    streamingMessageEl = null;
-    scrollToBottom();
-  }
-
   function scrollToBottom() {
     messagesContainer.scrollTop = messagesContainer.scrollHeight;
   }
@@ -779,13 +905,18 @@
   // ── Send message ──────────────────────────────────────────────────────────
   function sendMessage() {
     const text = inputEl.value.trim();
-    if (!text || !ws || ws.readyState !== WebSocket.OPEN) return;
+    if (!text || !isConnected || isBusy) return;
 
     const userMsg = { role: 'user', content: text };
     messages.push(userMsg);
     appendMessage(userMsg);
 
-    ws.send(JSON.stringify({ type: 'message', text }));
+    // PiEEG-agent /ws/chat expects { message: "..." }.
+    sendSocket({ message: text });
+
+    streamingText = '';
+    isBusy = true;
+    appendTypingIndicator();
 
     inputEl.value = '';
     inputEl.style.height = 'auto';
