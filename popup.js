@@ -180,6 +180,51 @@ function showFeedback(text, type) {
 
 overlayRow.addEventListener('click', injectOverlayOnActiveTab);
 
+// ── Chat Assistant injection ──────────────────────────────────────────────
+
+const chatAssistantRow = document.getElementById('chatAssistantRow');
+const chatLabel = chatAssistantRow.querySelector('.overlay-label-group span');
+const originalChatLabel = chatLabel.textContent;
+
+async function injectChatAssistantOnActiveTab() {
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (!tab || !tab.id || !tab.url) {
+    showChatFeedback('No active tab', 'warn');
+    return;
+  }
+
+  // Block restricted URLs
+  if (tab.url.startsWith('chrome://') || tab.url.startsWith('chrome-extension://') ||
+      tab.url.startsWith('about:') || tab.url.startsWith('edge://')) {
+    showChatFeedback('Cannot inject here', 'warn');
+    return;
+  }
+
+  try {
+    // Inject the chat assistant script
+    await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      files: ['chat-assistant.js']
+    });
+    
+    showChatFeedback('Assistant shown ✓', 'success');
+  } catch (err) {
+    // Likely a permissions issue or the page is still loading
+    showChatFeedback('Failed to inject', 'warn');
+  }
+}
+
+function showChatFeedback(text, type) {
+  chatLabel.textContent = text;
+  chatAssistantRow.style.borderColor = type === 'success' ? 'var(--green)' : 'var(--yellow)';
+  setTimeout(() => {
+    chatLabel.textContent = originalChatLabel;
+    chatAssistantRow.style.borderColor = '';
+  }, 1500);
+}
+
+chatAssistantRow.addEventListener('click', injectChatAssistantOnActiveTab);
+
 // ── Server check ────────────────────────────────────────────────────────────
 
 async function checkServer(port) {
