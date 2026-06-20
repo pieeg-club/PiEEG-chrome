@@ -6,7 +6,6 @@
  *
  * Features:
  * - Natural language chat interface with markdown support
- * - Live brain state awareness (focus, calm, engagement, workload)
  * - Pattern training guidance
  * - Signal quality insights
  * - Draggable glass morphism UI panel
@@ -19,7 +18,6 @@
   const CHAT_ASSISTANT_ID = '__pieeg_chat_assistant';
   const AGENT_PORT = 8000;
   const AGENT_WS_URL = `ws://localhost:${AGENT_PORT}/ws/chat`;
-  const AGENT_LIVE_WS_URL = `ws://localhost:${AGENT_PORT}/ws/live`;
   const RECONNECT_DELAY_MS = 3000;
 
   // Idempotent — never double-mount
@@ -27,20 +25,12 @@
 
   // ── State ─────────────────────────────────────────────────────────────────
   let ws = null;
-  let liveWs = null;
   let reconnectTimer = null;
-  let liveReconnectTimer = null;
   let conversationId = null;
   let messages = [];
   let isBusy = false;
   let isConnected = false;
   let isMinimized = false;
-  let brainState = {
-    focus: 0,
-    calm: 0,
-    engagement: 0,
-    workload: 0
-  };
 
   // ── Icons (inline SVG) ────────────────────────────────────────────────────
   const ICON = {
@@ -495,113 +485,6 @@
         background: rgba(210, 153, 34, 0.1);
         border-color: rgba(210, 153, 34, 0.2);
       }
-
-      .brain-state-panel {
-        padding: 16px;
-        background: linear-gradient(135deg, rgba(0, 194, 220, 0.05), rgba(138, 43, 226, 0.05));
-        border-top: 1px solid rgba(255, 255, 255, 0.06);
-        border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-      }
-
-      .chat-container.minimized .brain-state-panel {
-        display: none;
-      }
-
-      .brain-state-title {
-        font-size: 11px;
-        font-weight: 600;
-        color: rgba(255, 255, 255, 0.5);
-        text-transform: uppercase;
-        letter-spacing: 0.5px;
-        margin-bottom: 12px;
-        display: flex;
-        align-items: center;
-        gap: 6px;
-      }
-
-      .brain-state-title svg {
-        width: 14px;
-        height: 14px;
-        color: #00c2dc;
-      }
-
-      .brain-states {
-        display: flex;
-        flex-direction: column;
-        gap: 10px;
-      }
-
-      .state-row {
-        display: flex;
-        align-items: center;
-        gap: 10px;
-      }
-
-      .state-label {
-        font-size: 12px;
-        color: rgba(255, 255, 255, 0.7);
-        width: 80px;
-        flex-shrink: 0;
-      }
-
-      .state-bar-container {
-        flex: 1;
-        height: 6px;
-        background: rgba(255, 255, 255, 0.06);
-        border-radius: 3px;
-        overflow: hidden;
-        position: relative;
-      }
-
-      .state-bar {
-        height: 100%;
-        border-radius: 3px;
-        transition: width 0.5s ease-out, background 0.3s;
-        position: relative;
-      }
-
-      .state-bar.focus {
-        background: linear-gradient(90deg, #00c2dc, #0099cc);
-      }
-
-      .state-bar.calm {
-        background: linear-gradient(90deg, #8a2be2, #6a1bb2);
-      }
-
-      .state-bar.engagement {
-        background: linear-gradient(90deg, #3fb950, #2f9940);
-      }
-
-      .state-bar.workload {
-        background: linear-gradient(90deg, #d29922, #b28020);
-      }
-
-      .state-value {
-        font-size: 12px;
-        color: rgba(255, 255, 255, 0.9);
-        width: 40px;
-        text-align: right;
-        font-weight: 600;
-        flex-shrink: 0;
-      }
-
-      .powered-by {
-        margin-top: 12px;
-        padding-top: 12px;
-        border-top: 1px solid rgba(255, 255, 255, 0.04);
-        font-size: 10px;
-        color: rgba(255, 255, 255, 0.4);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        gap: 6px;
-      }
-
-      .powered-by svg {
-        width: 12px;
-        height: 12px;
-        color: #00c2dc;
-      }
     </style>
 
     <div class="chat-container">
@@ -636,46 +519,6 @@
             <div class="suggestion-chip" data-msg="How is my signal quality?">Signal quality</div>
             <div class="suggestion-chip" data-msg="Am I in a focused state?">Focus check</div>
           </div>
-        </div>
-      </div>
-      <div class="brain-state-panel">
-        <div class="brain-state-title">
-        
-          Live Brain State
-        </div>
-        <div class="brain-states">
-          <div class="state-row">
-            <div class="state-label">Focus</div>
-            <div class="state-bar-container">
-              <div class="state-bar focus" data-state="focus" style="width: 0%"></div>
-            </div>
-            <div class="state-value" data-value="focus">0%</div>
-          </div>
-          <div class="state-row">
-            <div class="state-label">Calm</div>
-            <div class="state-bar-container">
-              <div class="state-bar calm" data-state="calm" style="width: 0%"></div>
-            </div>
-            <div class="state-value" data-value="calm">0%</div>
-          </div>
-          <div class="state-row">
-            <div class="state-label">Engagement</div>
-            <div class="state-bar-container">
-              <div class="state-bar engagement" data-state="engagement" style="width: 0%"></div>
-            </div>
-            <div class="state-value" data-value="engagement">0%</div>
-          </div>
-          <div class="state-row">
-            <div class="state-label">Workload</div>
-            <div class="state-bar-container">
-              <div class="state-bar workload" data-state="workload" style="width: 0%"></div>
-            </div>
-            <div class="state-value" data-value="workload">0%</div>
-          </div>
-        </div>
-        <div class="powered-by">
-        
-          Powered by PiEEG Agent
         </div>
       </div>
       <div class="chat-input-container">
@@ -767,91 +610,6 @@
       ws.close();
       ws = null;
     }
-    disconnectLive();
-  }
-
-  // ── Live brain state WebSocket ────────────────────────────────────────────
-  function connectLive() {
-    if (liveWs) return;
-
-    try {
-      liveWs = new WebSocket(AGENT_LIVE_WS_URL);
-      
-      liveWs.onopen = () => {
-        console.log('[PiEEG Chat] Connected to live brain state stream');
-      };
-
-      liveWs.onmessage = (event) => {
-        try {
-          const data = JSON.parse(event.data);
-          if (data.state) {
-            updateBrainState(data.state);
-          }
-        } catch (err) {
-          console.error('[PiEEG Chat] Failed to parse live state:', err);
-        }
-      };
-
-      liveWs.onerror = (err) => {
-        console.error('[PiEEG Chat] Live WebSocket error:', err);
-      };
-
-      liveWs.onclose = () => {
-        console.log('[PiEEG Chat] Disconnected from live state stream');
-        liveWs = null;
-        scheduleLiveReconnect();
-      };
-    } catch (err) {
-      console.error('[PiEEG Chat] Failed to connect to live stream:', err);
-      scheduleLiveReconnect();
-    }
-  }
-
-  function scheduleLiveReconnect() {
-    if (liveReconnectTimer) return;
-    liveReconnectTimer = setTimeout(() => {
-      liveReconnectTimer = null;
-      connectLive();
-    }, RECONNECT_DELAY_MS);
-  }
-
-  function disconnectLive() {
-    if (liveReconnectTimer) {
-      clearTimeout(liveReconnectTimer);
-      liveReconnectTimer = null;
-    }
-    if (liveWs) {
-      liveWs.close();
-      liveWs = null;
-    }
-  }
-
-  function updateBrainState(state) {
-    // Map PiEEG-agent state names to our display names
-    // The agent returns: { focus, relax, engagement, workload, ... }
-    // We display: focus, calm (=relax), engagement, workload
-    const mappedState = {
-      focus: state.focus || 0,
-      calm: state.relax || state.calm || 0,
-      engagement: state.engagement || 0,
-      workload: state.workload || 0
-    };
-
-    brainState = mappedState;
-
-    // Update UI bars
-    Object.entries(mappedState).forEach(([key, value]) => {
-      const pct = Math.round(value * 100);
-      const bar = shadow.querySelector(`.state-bar[data-state="${key}"]`);
-      const valueEl = shadow.querySelector(`.state-value[data-value="${key}"]`);
-      
-      if (bar) {
-        bar.style.width = `${pct}%`;
-      }
-      if (valueEl) {
-        valueEl.textContent = `${pct}%`;
-      }
-    });
   }
 
   function updateConnectionStatus(status) {
@@ -1106,7 +864,6 @@
   // ── Init ──────────────────────────────────────────────────────────────────
   document.body.appendChild(host);
   connect();
-  connectLive();
 
   console.log('[PiEEG Chat] Neural Feedback Assistant loaded');
 })();
