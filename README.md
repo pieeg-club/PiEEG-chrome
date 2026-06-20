@@ -1,10 +1,12 @@
 <div align="center">
-
+  
 # PiEEG Chrome Extension
+Chrome extension that overlays real-time cognitive state insights on any webpage you visit.
+
+<img width="1672" height="941" alt="image" src="https://github.com/user-attachments/assets/4c9e5ebc-e741-4bee-8e98-949d617b1abc" />
 
 
-**Real-time brain state feedback overlaid on any webpage**
-<img width="1497" height="1051" alt="image" src="https://github.com/user-attachments/assets/3135cfe5-6ad0-4397-b076-ffc0c82c7a8f" />
+
 [![License: CC BY-NC 4.0](https://img.shields.io/badge/License-CC%20BY--NC%204.0-lightgrey.svg)](http://creativecommons.org/licenses/by-nc/4.0/)
 [![Chrome](https://img.shields.io/badge/Chrome-Manifest%20V3-4285F4?logo=googlechrome&logoColor=white)](manifest.json)
 [![Platform](https://img.shields.io/badge/platform-PiEEG-c51a4a)](https://pieeg.com)
@@ -12,7 +14,7 @@
 [![GitHub stars](https://img.shields.io/github/stars/pieeg-club/PiEEG-chrome?style=social)](https://github.com/pieeg-club/PiEEG-chrome/stargazers)
 [![Discord](https://img.shields.io/discord/1059637443548987462?color=5865F2&logo=discord&logoColor=white&label=Discord)](https://discord.gg/neJ45FR6Sv)
 
-Chrome extension (Manifest V3) that streams live EEG from your [PiEEG server](https://github.com/pieeg-club/PiEEG-server) and overlays real-time cognitive state insights on any webpage you visit.
+
 
 [Prerequisites](#prerequisites) • [Quick Start](#quick-start) • [Features](#features) • [Install](#install) • [Updating](#updating) • [Resources](#resources)
 
@@ -64,6 +66,8 @@ This extension transforms any webpage into a **brain-aware interface**:
 - 🔄 **Auto-Update Notifications** — Know when new features arrive
 
 The actual EEG streaming and signal processing happens in [PiEEG-server](https://github.com/pieeg-club/PiEEG-server). Optional AI-powered insights come from [PiEEG-agent](https://github.com/pieeg-club/PiEEG-agent). This extension brings your brain data into your browser, on every tab.
+
+<img width="1497" height="1051" alt="image" src="https://github.com/user-attachments/assets/3135cfe5-6ad0-4397-b076-ffc0c82c7a8f" />
 
 ## Features
 
